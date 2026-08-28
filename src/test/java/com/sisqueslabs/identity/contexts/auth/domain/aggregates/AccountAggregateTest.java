@@ -10,43 +10,29 @@ import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.axonframework.test.aggregate.FixtureConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
- * Given/when/then in-memory tests (axon-test), no database or Spring context involved — the
- * fixture registers a deterministic stand-in {@link PasswordEncoder} as an injectable resource
- * so the resulting event can be asserted with plain equality instead of a hash-tolerant matcher.
+ * Given/when/then in-memory tests (axon-test), no database or Spring context involved. Hashing
+ * itself isn't exercised here — the command already carries a {@link HashedPassword} (see its
+ * class doc for why hashing happens before the command is built, not inside the aggregate).
  */
 class AccountAggregateTest {
-
-    private static final PasswordEncoder TEST_ENCODER = new PasswordEncoder() {
-        @Override
-        public String encode(CharSequence rawPassword) {
-            return "hashed:" + rawPassword;
-        }
-
-        @Override
-        public boolean matches(CharSequence rawPassword, String encodedPassword) {
-            return encode(rawPassword).equals(encodedPassword);
-        }
-    };
 
     private FixtureConfiguration<AccountAggregate> fixture;
 
     @BeforeEach
     void setUp() {
         fixture = new AggregateTestFixture<>(AccountAggregate.class);
-        fixture.registerInjectableResource(TEST_ENCODER);
     }
 
     @Test
     void registersANewAccountWithDefaultUserRole() {
         UserId accountId = UserId.newId();
         Email email = new Email("ada@example.com");
+        HashedPassword hashedPassword = new HashedPassword("bcrypt-hash-of-s3cret");
 
         fixture.givenNoPriorActivity()
-                .when(new RegisterAccountCommand(accountId, email, "s3cret"))
-                .expectEvents(new AccountRegisteredEvent(
-                        accountId, email, new HashedPassword("hashed:s3cret"), AppRole.USER));
+                .when(new RegisterAccountCommand(accountId, email, hashedPassword))
+                .expectEvents(new AccountRegisteredEvent(accountId, email, hashedPassword, AppRole.USER));
     }
 }

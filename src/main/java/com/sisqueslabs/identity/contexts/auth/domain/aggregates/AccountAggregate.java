@@ -10,7 +10,6 @@ import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.spring.stereotype.Aggregate;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.axonframework.modelling.command.AggregateLifecycle.apply;
 
@@ -37,9 +36,8 @@ public class AccountAggregate {
     }
 
     @CommandHandler
-    public AccountAggregate(RegisterAccountCommand command, PasswordEncoder passwordEncoder) {
-        HashedPassword hashedPassword = new HashedPassword(passwordEncoder.encode(command.rawPassword()));
-        apply(new AccountRegisteredEvent(command.accountId(), command.email(), hashedPassword, AppRole.USER));
+    public AccountAggregate(RegisterAccountCommand command) {
+        apply(new AccountRegisteredEvent(command.accountId(), command.email(), command.hashedPassword(), AppRole.USER));
     }
 
     @EventSourcingHandler

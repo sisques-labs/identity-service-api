@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: identity-service-api
+
+  datasource:
+    # Defaults match the shared local-dev-stack postgres (see docker-compose.yml); the `identity`
+    # database is created once against that instance, this project does not run its own postgres.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:identity}
+    username: ${DB_USER:devuser}
+    password: ${DB_PASSWORD:devpassword}
+
+  jpa:
+    open-in-view: false # avoid lazy-loading-outside-transaction foot-guns; commands/queries run inside explicit @Transactional boundaries
+    hibernate:
+      ddl-auto: none # schema is owned by Flyway, not Hibernate
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+axon:
+  axonserver:
+    enabled: false # JPA event store on the shared postgres instead — Axon Server 2026.x needs a
+                    # license even for local trial use (12h auto-shutdown), see plan section 1.
+                    # With axonserver disabled and an EntityManagerFactory present, axon-spring-
+                    # boot-starter autoconfigures a JpaEventStorageEngine on its own.
+  serializer:
+    events: jackson # explicit Jackson instead of the XStream default: more readable in domain_event_entry, avoids XStream's historical CVEs
+
+server:
+  # 8080/8081 are taken by local-dev-stack (kafka-ui / mongo-express)
+  port: ${SERVER_PORT:8090}
+
+logging:
+  level:
+    com.sisqueslabs.identity: DEBUG

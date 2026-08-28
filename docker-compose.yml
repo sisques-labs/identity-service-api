@@ -1,0 +1,36 @@
+name: identity-service-api
+
+# Reuses the shared local-dev-stack (postgres, kafka, otel, ...) instead of spinning up
+# duplicate infrastructure. The Axon Event Store is a JPA event store on the shared postgres
+# (see application.yml: axon.axonserver.enabled=false) — no Axon Server container, since its
+# 2026.x releases require a license even for local trial use (12h auto-shutdown). This compose
+# file is left only with what local-dev-stack doesn't provide: Kafka topic provisioning.
+#
+# One-time setup: local-dev-stack must already be running, and its postgres needs an `identity`
+# database (created once via: docker exec local-dev-stack-postgres psql -U devuser -d postgres
+# -c "CREATE DATABASE identity;").
+#
+# Local defaults (see src/main/resources/application.yml):
+#   Postgres: localhost:5432, db=identity, user=devuser/devpassword (from local-dev-stack)
+#   Kafka:    localhost:9092 from the host, kafka:19092 from inside local-dev-stack-net
+
+networks:
+  local-dev-stack-net:
+    external: true
+
+services:
+  # One-shot job: explicitly creates the topics from the naming convention (plan section 4) on
+  # the shared local-dev-stack kafka, instead of relying on auto.create.topics.enable — more
+  # representative of a real environment, and this convention/habit is meant to be reused by the
+  # rest of the event-sourcing series.
+  kafka-init:
+    image: apache/kafka:3.8.0
+    networks:
+      - local-dev-stack-net
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic identity.auth.account-registered --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic identity.tenants.tenant-created --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic identity.tenants.member-added --partitions 3 --replication-factor 1
+        echo "topics created"

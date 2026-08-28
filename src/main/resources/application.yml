@@ -29,6 +29,43 @@ axon:
                     # boot-starter autoconfigures a JpaEventStorageEngine on its own.
   serializer:
     events: jackson # explicit Jackson instead of the XStream default: more readable in domain_event_entry, avoids XStream's historical CVEs
+  eventhandling:
+    processors:
+      # Local projections: subscribing = same unit of work as the command, no eventual-consistency
+      # window (e.g. register then immediately look the account up).
+      account-projection:
+        mode: subscribing
+      membership-projection:
+        mode: subscribing
+      # Kafka distribution: tracking = persisted token, resumes correctly after a restart instead
+      # of silently dropping events published while the processor was down.
+      kafka-publisher:
+        mode: tracking
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    default-topic: identity.unmapped # should never actually be used — EventTopicResolver throws on
+                                      # an unmapped event type rather than silently falling back
+    publisher:
+      enabled: false # generic auto-attached publisher forwards EVERY event on the bus; this
+                      # milestone only wires AccountRegisteredEvent to Kafka, explicitly, via
+                      # AccountEventKafkaPublisher — see its class doc.
+    fetcher:
+      # We never consume from Kafka in this repo (producer-only). This still has to be `true`:
+      # axon-kafka's whole KafkaAutoConfiguration class is gated by
+      # `publisher.enabled OR fetcher.enabled`, and with publisher.enabled=false above, this is
+      # the only way to get its ProducerFactory/KafkaMessageConverter beans (which KafkaPublisher-
+      # Config, ours, reuses) without also getting its auto-attached generic publisher. The
+      # consumer-side beans this activates (ConsumerFactory, Fetcher, ...) stay unused — nothing
+      # in this codebase registers a Kafka-backed event processor to consume with them.
+      enabled: true
+
+app:
+  jwt:
+    # NOT safe beyond local dev — override via APP_JWT_SECRET everywhere else. Must be >= 32 bytes
+    # (HS256 requirement).
+    secret: ${APP_JWT_SECRET:local-dev-only-jwt-signing-secret-change-me-in-every-other-env}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
 
 server:
   # 8080/8081 are taken by local-dev-stack (kafka-ui / mongo-express)
